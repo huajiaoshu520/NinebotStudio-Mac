@@ -34,7 +34,7 @@
    <div id="layers" class="scroll"></div>
  </aside>
  <article class="dots">
-   <div class="row bar"><div><strong>主仪表</strong><span class="muted">854 × 480</span></div>
+   <div class="row bar"><div><div class="seg" id="readouts" aria-label="中央读数"><button data-act="showSpeed">车速</button><button data-act="showPark">P / R / H</button></div></div>
    <div><button class="plain" title="撤销  ⌘Z" data-act="undo" data-icon="undo"></button><button class="plain" title="重做  ⇧⌘Z" data-act="redo" data-icon="redo"></button><i></i>
    <button id="boxes" data-act="boxes" title="显示全部组件边界" data-icon="box">边界</button></div></div>
    <div class="stage" id="stage">
@@ -55,7 +55,7 @@
    <p id="limits"></p><p id="overlap" class="alert" hidden></p>
    <div class="rule"></div>
    <button data-act="background" data-icon="picture" class="wide" hidden>更换主屏背景</button>
-   <button data-act="resetAll" data-icon="reset" class="wide">还原全部位置</button>
+   <button data-act="resetAll" data-icon="reset" class="wide">还原全部原厂位置</button>
   </div>
   <div class="bottom"><p>画布用来定位，实际字形、叠放和动态效果请在 QEMU 中检查。</p><button class="wide cta" data-icon="play" data-act="run">运行预览</button></div>
  </aside>

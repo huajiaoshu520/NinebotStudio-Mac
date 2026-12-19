@@ -33,10 +33,12 @@ _GROUPS = (
      (0x6608, 0x6678, 0x66b0, 0x6640, 0xb450)),
     ('gear', '挡位', (352, 132, 150, 28), (-352, 352, -132, 320),
      (0x6240, 0x628c, 0x62d8)),
-    # Selection follows the two-digit preview. Allow room for one and three
-    # digits, and the larger P/R/H graphic in the same layer.
-    ('speed', '车速数字与 P/R/H', (322, 172, 209, 146), (-283, 289, -148, 140),
-     (0xb190, 0xb348, 0xb2f0, 0xb1e8, 0xb298, 0xb240, 0x6454)),
+    # Bounds describe visible ink in the reference frame. The stock LVGL
+    # label starts 38 px higher. One, two and three digits move together.
+    ('speed', '车速数字', (322, 210, 210, 112), (-283, 289, -148, 140),
+     (0xb190, 0xb348, 0xb2f0, 0xb1e8, 0xb298, 0xb240)),
+    ('park', 'P / R / H 大字', (349, 182, 160, 116), (-283, 289, -148, 140),
+     (0x6454,)),
     ('speedUnit', '车速单位', (397, 318, 60, 20), (-397, 397, -318, 142), (0xaf8c,)),
     ('power', '功率表与动能回收', (640, 139, 201, 204), (-640, 13, -139, 137),
      (0xa01c, 0x9fd0, 0xb3f8, 0xb4a8, 0xb500, 0xb558, 0xb5b0, 0xafd8, 0xb030, 0xb088,

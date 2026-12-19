@@ -17,5 +17,5 @@ with tempfile.TemporaryDirectory(prefix='TFT Studio GUI ') as folder:
     print(result)
     info = result['info']
     assert not info.get('error') and not result.get('lastError')
-    assert info['exported'] and info['drag'] == [322,163]
+    assert info['exported'] and info['drag'] == [322,175] and info['park'] == [354,185] and info['layers']==20
     assert all(info[v][1] > 0 for v in ('2.5.15','2.5.17'))

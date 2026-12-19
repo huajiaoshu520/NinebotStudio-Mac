@@ -18,7 +18,7 @@ const paths={
  circle:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
  menu:'M4 6h16M4 12h16M4 18h16',trip:'M4 19l4-14m12 14L16 5m-4 1v3m0 5v3',
  gear:'M12 2l9 5v10l-9 5-9-5V7z',speed:'M3 18a10 10 0 1 1 18 0M12 15l5-6M6 19h12',
- speedUnit:'M4 5h16M12 5v14m-3 0h6',power:'M14 2L4 14h7l-1 8 10-12h-7z',
+ park:'M6 20V4h7a5 5 0 0 1 0 10H6',speedUnit:'M4 5h16M12 5v14m-3 0h6',power:'M14 2L4 14h7l-1 8 10-12h-7z',
  battery:'M2 7h18v10H2zM22 11v2M6 10v4m4-4v4m4-4v4'
 }
 function icon(key){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[key]||paths.circle)+'"/></svg>'}
@@ -28,6 +28,8 @@ let serial=0, doc, state, current='speed', asset, screen='layout', busy=false, n
 let undo=[],redo=[],saved='',dirty=false,toastTimer,drag=null,sim='off',frameNo=0,shownPng={},lastError=''
 const defaults=()=>({positions:{},assets:{},movie:'',name:''})
 const stock=new Image();stock.src='stock.png'
+const parked=new Image();parked.src='park.png'
+let showPark=false
 const flat=document.createElement('canvas');flat.width=854;flat.height=480
 let back=new Image(),thumbGen=0
 function rpc(op,args={}){return new Promise((resolve,reject)=>{
@@ -83,9 +85,10 @@ async function load(opt={}){
    out.innerHTML=icon('arrowOut')+(dual?'导出 ZIP':'导出 BIN')
    out.title=dual?'将两份独立 BIN 打进一个压缩包  ⌘E':'导出当前固件  ⌘E'
    document.querySelector('[data-act=background]').hidden=!d.gallery.some(a=>a.id==='background')
-   await stock.decode();prepareCanvas();layers();hits();go('layout');refresh()
+   await Promise.all([stock.decode(),parked.decode()]);showPark=false;prepareCanvas();layers();hits();go('layout');refresh()
    await thumbnails()
    if(opt.attach)toast("已加入第二版，当前设计将同步导出。")
+   else if(!doc.title)toast("车速与 P/R/H 已居中，导出时生效。可在右侧还原原厂位置。")
  })
 }
 const findLayer=id=>doc.layers.find(l=>l.id===id)
@@ -105,7 +108,7 @@ async function history(source,target){
 }
 function layers(){
  const query=$('find').value.trim().toLowerCase()
- const group=[['主屏',['speed','speedUnit','gear','dial','power','trip','menu']],['顶部状态栏',['clock','weather','connection','indicators','ready','alerts']],['底部信息',['frontTire','rearTire','battery','batteryBar','range','odometer']]]
+ const group=[['主屏',['speed','park','speedUnit','gear','dial','power','trip','menu']],['顶部状态栏',['clock','weather','connection','indicators','ready','alerts']],['底部信息',['frontTire','rearTire','battery','batteryBar','range','odometer']]]
  $('layers').replaceChildren()
  for(const [name,ids] of group){
    const matches=ids.map(findLayer).filter(l=>l&&(l.name+' '+l.id).toLowerCase().includes(query))
@@ -133,14 +136,14 @@ function hits(){
  }
 }
 function region(l){
- // The last three rows of the speed digits share the unit's vertical bounds.
- if(l.id==='speed')return [l.x,l.y,l.w,l.h+3]
+ if(l.id==='speed')return [l.x,l.y,l.w,108]
  return [l.x,l.y,l.w,l.h]
 }
 function prepareCanvas(){
  const c=flat.getContext('2d')
  c.drawImage(stock,0,0)
- for(const l of doc.layers)if(l.id!=='dial')c.clearRect(...region(l))
+ for(const l of doc.layers)if(l.id!=='dial'&&l.id!=='park')c.clearRect(...region(l))
+ c.clearRect(330,318,82,2);c.clearRect(457,318,50,4)
 }
 function draw(){
  if(!doc)return
@@ -152,18 +155,30 @@ function draw(){
  for(const l of doc.layers){
    const [x,y]=place(l),hit=$('hit-'+l.id)
    hit.style.left=x/854*100+'%';hit.style.top=y/480*100+'%'
-   if(l.id==='dial')continue
-   if(l.id==='speed'){
-    c.drawImage(stock,l.x,l.y,l.w,l.h,x,y,l.w,l.h)
-    c.drawImage(stock,330,318,60,3,x+8,y+146,60,3)
-    c.drawImage(stock,457,318,50,3,x+135,y+146,50,3)
-   }else c.drawImage(stock,l.x,l.y,l.w,l.h,x,y,l.w,l.h)
+   hit.hidden=(l.id==='speed'&&showPark)||(l.id==='park'&&!showPark)
+   if(l.id==='dial'||hit.hidden)continue
+   if(l.id==='park'){
+    c.drawImage(parked,l.x,l.y,l.w,l.h,x,y,l.w,l.h)
+   }else if(l.id==='speed'){
+    c.drawImage(stock,...region(l),x,y,l.w,108)
+    c.drawImage(stock,330,318,82,2,x+8,y+108,82,2)
+    c.drawImage(stock,457,318,50,4,x+135,y+108,50,4)
+   }else c.drawImage(l.id==='speedUnit'?parked:stock,l.x,l.y,l.w,l.h,x,y,l.w,l.h)
  }
  const [x,y]=place(dial)
  c.drawImage(flat,dial.x,dial.y,dial.w,dial.h,x,y,dial.w,dial.h)
 }
 function select(id,scroll=false){
  current=id
+ if(id==='park'||id==='speed'){
+   showPark=id==='park'
+   for(const button of all('#readouts button')){
+     const active=(button.dataset.act==='showPark')===showPark
+     button.classList.toggle('active',active)
+     button.setAttribute('aria-pressed',String(active))
+   }
+   draw()
+ }
  all('#layers button').forEach(b=>{b.classList.toggle('active',b.dataset.layer===id);if(scroll&&b.dataset.layer===id)b.scrollIntoView({block:'nearest'})})
  all('.hit').forEach(r=>r.classList.toggle('selected',r.dataset.id===id))
  $('layerTitle').textContent=findLayer(id).name
@@ -178,6 +193,7 @@ function props(){
  enable('centerY',l.maxY>=(480-l.h)/2&&l.minY<=(480-l.h)/2)
  enable('centerX',l.maxX>=(854-l.w)/2&&l.minX<=(854-l.w)/2)
  const overlaps=doc.layers.filter(b=>{
+  if((l.id==='speed'&&b.id==='park')||(l.id==='park'&&b.id==='speed'))return false
   if(l.id==='dial'||b.id==='dial'||b===l||(!state.positions[l.id]&&!state.positions[b.id]))return false
   const [u,v]=place(b)
   return x<u+b.w&&u<x+l.w&&y<v+b.h&&v<y+l.h
@@ -380,6 +396,10 @@ function simEvent(evt){
 }
 async function runVM(){
  if(!doc||busy)return
+ if(screen==='layout'){
+   if(showPark&&!values.mode)setMode('P')
+   if(!showPark&&values.mode)setMode('')
+ }
  go('sim');stopVM()
  await task('正在生成并回读预览镜像…',async()=>{
   frameNo=0;sim='boot'
@@ -431,6 +451,7 @@ async function action(key){
  if(key==='resetBoot'){modify(()=>{state.movie='';state.name=''});return showMovie()}
  if(key==='background'){asset='background';$('query').value='';$('filter').value='all';go('assets');$('gallery').scrollTop=0;return}
  if(key==='replace'||key==='tint'||key==='resetAsset')return assetChange(key==='resetAsset'?'restore':key)
+ if(key==='showPark'||key==='showSpeed')return select(key==='showPark'?'park':'speed',true)
  if(key==='boxes'){$('boxes').classList.toggle('active',$('hits').classList.toggle('all'));return}
  const l=findLayer(current),[x,y]=place(l)
  if(key==='reset')modify(()=>position(l.x,l.y))
@@ -472,9 +493,13 @@ async function selftest(){
   startDrag(pos,findLayer('speed'),{setPointerCapture:()=>{}})
   moveDrag({...pos,clientY:pos.clientY-$('surface').getBoundingClientRect().height*9/480,altKey:true})
   endDrag(pos);info.drag=state.positions.speed
-  if(info.drag[1]!==163)throw Error('拖动失败')
-  await action('undo');if(state.positions.speed)throw Error('撤销失败')
-  await action('redo');if(state.positions.speed[1]!==163)throw Error('恢复失败')
+  if(info.drag[1]!==175)throw Error('拖动失败')
+  await action('undo');if(state.positions.speed[1]!==184)throw Error('撤销失败')
+  await action('redo');if(state.positions.speed[1]!==175)throw Error('恢复失败')
+  await action('showPark');nudge(7,3,1);info.park=place(findLayer('park'))
+  if(info.park.join()!=='354,185'||state.positions.speed[1]!==175||!$('hit-speed').hidden)throw Error('切换大字失败')
+  await capture();await action('showSpeed')
+  if(!$('hit-park').hidden)throw Error('切换车速失败')
   go('boot');await importMovie();await delay(500)
   info.boot=[state.movie.length,$('movie').readyState,$('movie').videoWidth,$('movie').duration]
   await capture()

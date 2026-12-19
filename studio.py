@@ -202,13 +202,25 @@ def metadata(p):
     ls.insert(0,dict(id='background',name='主屏背景',w=854,h=480,bytes=background.CAP-24-64-192*196,png=b64(background.pngdata(bytes([0,0,0,255])*(854*480)))))
     return dict(layers=layout.components(p.x),gallery=ls,boot=b64(p.x[BOOT:BOOT+SIZE]))
 def load(paths):
-    files=list(map(Path,paths));settings={};title=''
+    files=list(map(Path,paths));settings={'positions':{'speed':[322,184],'park':[347,182]}};title=''
     if len(files)==1 and files[0].suffix.lower()=='.tftproj':
         pr=files[0]
         obj=json.loads(read(pr))
         require(obj.get('format')=='tft-studio-1','工程格式不匹配。')
         settings=obj['edits']
         require(isinstance(settings,dict) and not (set(settings)-{'positions','assets','movie','name'}),'工程中的编辑信息无效。')
+        revision = obj.get('layoutRevision',1)
+        require(revision in (1,2),'工程布局版本不匹配。')
+        positions = settings.setdefault('positions',{})
+        require(isinstance(positions,dict),'工程组件坐标无效。')
+        if revision == 1:
+            xy = positions.get('speed')
+            if xy is None:
+                positions.update(speed=[322,184],park=[347,182])
+            else:
+                # Preserve the exact shared displacement from a 0.1.0 project.
+                require(isinstance(xy,list) and len(xy)==2 and all(type(i) is int for i in xy),'旧版车速位置无效。')
+                positions.update(speed=[xy[0],xy[1]+38],park=[xy[0]+27,xy[1]+10])
         files=[pr.parent/Path(s) for s in obj['sources']]
         title=pr.stem
     require(1<=len(files)<=2,'一次最多打开两个不同版本。')
@@ -253,7 +265,7 @@ def run(c):
     if op=='save':
         for p in pkgs:p.render(settings)
         paths=[str(p.path) if not p.path.is_relative_to(dest.parent) else str(p.path.relative_to(dest.parent)) for p in pkgs]
-        project=json.dumps(dict(format='tft-studio-1',sources=paths,edits=settings),ensure_ascii=False,separators=(',',':')).encode()
+        project=json.dumps(dict(format='tft-studio-1',layoutRevision=2,sources=paths,edits=settings),ensure_ascii=False,separators=(',',':')).encode()
         require(len(project)<=16<<20,'工程过大，请减少替换的素材。')
         write(dest,project)
         return dict(saved=dest.name)

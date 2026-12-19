@@ -2,13 +2,17 @@
 
 TFT Studio 是一款在 Apple 芯片 Mac 上运行的九号 TFT 仪表编辑器。可拖动组件、替换主屏背景与开机画面，并用本机 QEMU 预览。应用不连接车辆，不含车辆固件。
 
-[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.0/TFT_Studio_0.1.0_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.0)
+[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.1/TFT_Studio_0.1.1_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.1)
+
+## 0.1.1 更新
+
+在组件布局上方切换「车速」与「P / R / H」。车速数字和挡位大字可以分别拖动。新导入的原厂 BIN 默认将车速上移 26 像素、P/R/H 左移 2 像素。预览和导出使用同一套坐标。选择「还原全部原厂位置」可以取消所有位置调整。
 
 ## 适用范围
 
 - 需要 Apple 芯片和 macOS 27.3 或更高版本。应用使用本地签名，未经 Apple 公证。
 - 自行导入受支持的原厂 TFT 2.5.15 或 2.5.17 完整 BIN。程序会核对组件和布局。暂不支持改版 BIN、拆分包或 3.5.15。
-- 可编辑 19 组组件、主屏背景和 445 项图片资源。开机图片或视频转换为 2 秒、30 帧的动画。
+- 可编辑 20 组组件、主屏背景和 445 项图片资源。开机图片或视频转换为 2 秒、30 帧的动画。
 - 可保存 `.tftproj` 工程并导出单个 BIN 或双版本 ZIP。工程记录素材及原厂文件路径，分享前请检查个人信息。
 - QEMU 使用模拟数据与预览字库。模拟结果不能保证实车兼容性。
 

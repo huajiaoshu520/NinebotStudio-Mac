@@ -47,10 +47,20 @@ def main(paths):
     assert len(paths) == 2, 'Supply both original BINs'
     model = studio.load(paths)
     assert sorted(model['versions']) == ['2.5.15', '2.5.17']
-    assert len(model['layers']) == 19 and len(model['gallery']) == 446
+    assert len(model['layers']) == 20 and len(model['gallery']) == 446
+    assert model['edits']['positions'] == {'speed':[322,184],'park':[347,182]}
     sources = studio.source_list(list(map(Path, paths)))
     with tempfile.TemporaryDirectory(prefix='TFT Studio ') as directory:
         root = Path(directory)
+        legacy = root / 'legacy.tftproj'
+        legacy.write_text(json.dumps(dict(format='tft-studio-1', sources=model['paths'],
+                                         edits={'positions':{'speed':[324,163]}})))
+        assert studio.load([legacy])['edits']['positions'] == {'speed':[324,201], 'park':[351,173]}
+        for src in sources:
+            for coords, expected in [({},{}),({'park':[347,182]},{'park':(-2,0)}),
+                                     ({'speed':[322,184]},{'speed':(0,-26)}),
+                                     (model['edits']['positions'],{'park':(-2,0),'speed':(0,-26)})]:
+                assert layout._read(src.render({'positions':coords})) == expected
         movie = studio.run(dict(op='boot', file=str(resources/'web/stock.png'), paths=paths))['movie']
         boot.validate(studio.un64(movie))
         edits = {'positions': {'speed': [322, 163]}, 'movie': movie}

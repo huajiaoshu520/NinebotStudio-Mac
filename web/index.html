@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:">
+<title>TFT Studio</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+ <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect x="1" y="1" width="34" height="34" rx="10" fill="#54e2c0"/><path d="M7 23a11.4 11.4 0 0 1 22 0M18 22l6-8M9 26h18" stroke="#0b3029" stroke-width="2.6" stroke-linecap="round"/><circle cx="18" cy="22" r="3" fill="#0b3029"/></svg><div><b>TFT Studio</b><small id="project">本地仪表编辑器</small></div></div>
+ <nav id="nav" hidden>
+ <button data-tab="layout" data-icon="layout">组件布局</button>
+ <button data-tab="boot" data-icon="film">开机画面</button>
+ <button data-tab="assets" data-icon="grid">素材库</button>
+ <button data-tab="sim" data-icon="monitor">QEMU 预览</button>
+ </nav>
+ <div class="actions"><button data-act="open" data-icon="folder" title="打开原厂固件或工程  ⌘O">打开</button><button data-act="save" data-icon="save" title="保存工程  ⌘S" disabled>保存</button><button data-act="export" data-icon="arrowOut" class="cta" disabled>导出</button></div>
+</header>
+<main id="welcome" class="dots">
+ <div class="welcomeBox"><div class="welcomeBody"><div class="eyebrow">TFT STUDIO　 /　MAC</div>
+ <h1>从原厂仪表开始</h1>
+ <p>选择 2.5.15 或 2.5.17 的原厂 BIN。<br>按住 ⌘ 同时选择两版，就能共用一套设计。</p>
+ <button data-act="open" data-icon="folder" class="cta">打开固件或工程</button>
+ <button data-act="sample" hidden>打开本机双版本示例</button>
+ </div><div class="mock"><img src="stock.png"><div></div></div></div>
+</main>
+<main id="editor" hidden>
+ <section id="layout" class="page">
+ <aside>
+   <div class="row heading"><b>仪表组件</b><span class="count" id="count"></span></div>
+   <div class="search"><span data-icon="search"></span><input type="search" id="find" placeholder="搜索组件"></div>
+   <div id="layers" class="scroll"></div>
+ </aside>
+ <article class="dots">
+   <div class="row bar"><div><strong>主仪表</strong><span class="muted">854 × 480</span></div>
+   <div><button class="plain" title="撤销  ⌘Z" data-act="undo" data-icon="undo"></button><button class="plain" title="重做  ⇧⌘Z" data-act="redo" data-icon="redo"></button><i></i>
+   <button id="boxes" data-act="boxes" title="显示全部组件边界" data-icon="box">边界</button></div></div>
+   <div class="stage" id="stage">
+    <div id="display"><canvas id="surface" width="854" height="480"></canvas><div id="hits"></div><div id="guideX" hidden></div><div id="guideY" hidden></div></div>
+   </div>
+   <div class="row foot"><span data-icon="move">拖动组件 · 方向键微调 · ⇧ 快移 10 px</span><span id="scale"></span></div>
+ </article>
+ <aside class="right">
+  <div class="row heading"><b>组件属性</b><button class="plain" data-icon="reset" data-act="reset" title="恢复当前组件位置">还原</button></div>
+  <div class="scroll pad">
+   <h2 id="layerTitle"></h2>
+   <div class="pair"><label>X<input type="number" id="x"></label><label>Y<input type="number" id="y"></label></div>
+   <div class="pair"><label class="locked">宽<span id="width"></span></label><label class="locked">高<span id="height"></span></label></div>
+   <div class="pair"><button data-act="centerX" data-icon="cx">水平居中</button><button data-act="centerY" data-icon="cy">垂直居中</button></div>
+   <div class="rule"></div><div class="row"><b>像素微调</b><select id="step"><option value="1">1 px</option><option value="5">5 px</option><option value="10">10 px</option></select></div>
+   <div class="padnav" id="nudge"></div>
+   <div class="row"><label for="snap">中心吸附</label><input id="snap" type="checkbox" checked></div>
+   <p id="limits"></p><p id="overlap" class="alert" hidden></p>
+   <div class="rule"></div>
+   <button data-act="background" data-icon="picture" class="wide" hidden>更换主屏背景</button>
+   <button data-act="resetAll" data-icon="reset" class="wide">还原全部位置</button>
+  </div>
+  <div class="bottom"><p>画布用来定位，实际字形、叠放和动态效果请在 QEMU 中检查。</p><button class="wide cta" data-icon="play" data-act="run">运行预览</button></div>
+ </aside>
+ </section>
+ <section id="boot" hidden class="page two">
+  <article class="dots">
+   <div class="row bar"><div><strong>开机画面</strong><span id="movieName" class="muted"></span></div><button data-act="replay" data-icon="reset">重播</button></div>
+   <div class="stage"><video id="movie" muted controls playsinline preload="auto"></video></div>
+   <div class="row foot"><span data-icon="film">本地视频预览</span><span>00:00　—　00:02</span></div>
+  </article>
+  <aside class="right">
+   <div class="heading"><b>开机素材</b></div>
+   <div class="pad scroll"><button data-act="movie" class="cta wide" data-icon="picture">选择图片或视频</button>
+   <p>可用 PNG、JPEG、HEIC、MP4 或 MOV。自动居中裁切，视频取前 2 秒，短片用末帧补齐，音轨会移除。</p>
+   <div class="rule"></div><b>原厂播放规格</b>
+   <dl><dt>编码</dt><dd>H.264</dd><dt>视频尺寸</dt><dd>856 × 480</dd><dt>帧数</dt><dd>30 帧</dd><dt>帧率</dt><dd>15 FPS</dd><dt>时长</dt><dd>2 秒</dd></dl>
+   <p>自动压缩到原厂预留空间。建议使用横屏、主体清晰、变化较小的片段。</p>
+   <button data-act="resetBoot" class="wide" data-icon="reset">恢复原厂画面</button></div>
+   <div class="bottom"><button data-act="run" class="cta wide" data-icon="play">在 QEMU 中开机</button></div>
+  </aside>
+ </section>
+ <section id="assets" hidden class="page two">
+  <article><div class="row bar"><div><strong>仪表素材</strong><span id="total" class="count"></span></div>
+  <div><select id="filter"><option value="all">全部素材</option><option value="edited">已修改</option><option value="large">大图</option><option value="small">小图标</option></select><input id="query" type="search" placeholder="名称、编号或尺寸"></div></div>
+  <div id="gallery" class="scroll"></div></article>
+  <aside class="right"><div class="heading"><b>素材属性</b></div>
+  <div class="pad scroll">
+  <div id="zoom"><img id="thumb"></div>
+  <h2 id="assetName"></h2><p id="assetMeta"></p>
+  <button class="cta wide" data-act="replace" data-icon="picture">选择替换图片</button>
+  <div id="tintControls"><div class="rule"></div><b>原图换色</b>
+  <div class="swatches"><input type="color" id="tint" value="#56e4c3"><button data-act="tint">应用颜色</button></div></div>
+  <button data-act="resetAsset" class="wide" data-icon="reset">恢复原图</button>
+  <p id="imageHelp"></p></div>
+  <div class="bottom"><button class="wide" data-act="undo" data-icon="undo">撤销上一步</button><button data-act="run" class="cta wide" data-icon="play">查看实际效果</button></div></aside>
+ </section>
+ <section id="sim" hidden class="page two">
+  <article class="dots">
+   <div class="row bar"><div><strong>本机 QEMU</strong><span id="status" class="muted">未启动</span></div><div><select id="version"></select><button data-icon="stop" data-act="stop">停止</button><button data-icon="play" data-act="run" class="cta" id="powerOn">启动</button></div></div>
+   <div class="stage"><div id="vm"><img id="screen" hidden><div id="empty">选择固件版本，点击启动</div></div></div>
+   <div class="row foot"><span data-icon="monitor">实时模拟 · 仅在本机运行</span><span>854 × 480</span></div>
+  </article>
+  <aside class="right"><div class="heading"><b>模拟控制器</b></div>
+   <div class="pad scroll" id="controls">
+    <div class="row"><b>骑行挡位</b><select id="gear"></select></div>
+    <div class="seg" id="modes"></div>
+    <div id="sliders"></div>
+    <div class="row"><label for="charging">模拟充电</label><input id="charging" type="checkbox"></div>
+    <div class="rule"></div><b>仪表按键</b><div id="keys" class="padnav"></div>
+    <div class="pair"><button data-key="64">媒体</button><button data-key="1024">自定义</button></div>
+    <div class="row"><label for="hold">长按模式</label><input id="hold" type="checkbox"></div>
+    <p>本机使用预览字库。实车的字形、动画流畅度和启动时长可能有差异。</p>
+   </div>
+  </aside>
+ </section>
+</main>
+<footer><div id="versions">支持原厂 TFT 2.5.15 / 2.5.17</div><button hidden id="attach" data-act="attach" class="plain">＋ 加入另一版原厂 BIN</button><div id="stats"></div></footer>
+<div id="busy" hidden><div><i></i><b id="waiting"></b></div></div>
+<div id="toast" hidden></div>
+<dialog id="report"><h2 id="reportTitle"></h2><div id="details"></div><div class="actions"><button data-act="reveal" data-icon="folder">在访达中显示</button><button class="cta" data-act="dismiss">完成</button></div></dialog>
+</body></html>

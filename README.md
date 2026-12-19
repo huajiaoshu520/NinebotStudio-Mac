@@ -1,1 +1,63 @@
 # NinebotStudio-Mac
+
+TFT Studio 是一款在 Apple 芯片 Mac 上运行的九号 TFT 仪表编辑器。可拖动组件、替换主屏背景与开机画面，并用本机 QEMU 预览。应用不连接车辆，不含车辆固件。
+
+[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.0/TFT_Studio_0.1.0_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.0)
+
+## 适用范围
+
+- 需要 Apple 芯片和 macOS 27.3 或更高版本。应用使用本地签名，未经 Apple 公证。
+- 自行导入受支持的原厂 TFT 2.5.15 或 2.5.17 完整 BIN。程序会核对组件和布局。暂不支持改版 BIN、拆分包或 3.5.15。
+- 可编辑 19 组组件、主屏背景和 445 项图片资源。开机图片或视频转换为 2 秒、30 帧的动画。
+- 可保存 `.tftproj` 工程并导出单个 BIN 或双版本 ZIP。工程记录素材及原厂文件路径，分享前请检查个人信息。
+- QEMU 使用模拟数据与预览字库。模拟结果不能保证实车兼容性。
+
+## 从源码构建
+
+在 Apple 芯片 Mac 上安装 Xcode 命令行工具、Homebrew 和 Python 3.14。以下命令在仓库根目录执行。
+
+```sh
+brew install python@3.14
+./build.sh
+open "dist/TFT Studio.app"
+```
+
+默认构建会从本仓库 v0.1.0 下载并校验安装包，取出 FFmpeg、模拟器及其动态库和配套源码。Swift 应用、资源处理工具和 Python 运行环境在本机构建。已下载应用时可指定本地安装包。
+
+```sh
+STUDIO_DEPS_ZIP="$HOME/Downloads/TFT_Studio_0.1.0_Mac_arm64.zip" ./build.sh
+```
+
+### 独立编译模拟器
+
+使用下面的方式可从源码构建 QEMU 和依赖库，无需下载 Mac 应用。自行提供独立的 Apple Silicon FFmpeg 可执行文件，需包含 libx264，发布版使用 7.1。依赖 Homebrew 动态库的 FFmpeg 不适合分发到其他 Mac。
+
+```sh
+brew install python@3.14 meson ninja cmake pkg-config
+./build-sim.sh
+FFMPEG="/path/to/ffmpeg" ./build.sh
+./package.sh
+```
+
+`build-sim.sh` 使用 [SimulatorSource.tar.gz](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.0/SimulatorSource.tar.gz) 中的 QEMU、GLib、pixman、PCRE2 和构建脚本。可通过 `SIM_SOURCE` 指定同一源码包的本地路径。构建后优先使用 `.build/sim` 下的本机版本。打包结果在 `dist/`。
+
+### 测试
+
+准备两份受支持的原厂 BIN，运行以下命令。测试使用临时目录，不会覆盖输入文件。第二条会打开应用窗口，测试拖动、撤销、素材替换、保存、导出与两版模拟器预览。
+
+```sh
+./test.sh "/path/to/2.5.15.bin" "/path/to/2.5.17.bin"
+/usr/bin/python3 tests/gui.py "/path/to/2.5.15.bin" "/path/to/2.5.17.bin"
+```
+
+## 源码目录
+
+| 文件 | 内容 |
+| --- | --- |
+| `main.swift`、`web/` | AppKit 窗口、WebKit 交互、组件画布 |
+| `studio.py`、`layout.py` | 工程、组件布局、导入与导出 |
+| `background.py`、`boot.py` | 主屏背景、开机动画转换 |
+| `codec.swift`、`NinebotTEA.swift` | 兼容现有容器格式的读写工具，沿用 [NinebotDebug-iOS](https://github.com/huajiaoshu520/NinebotDebug-iOS) 的实现 |
+| `simulator.py`、`sim/` | QEMU 预览、控制器和预览字体 |
+
+第三方组件的来源与许可见 [模拟器说明](sim/NOTICE.md)、[许可目录](sim/Licenses/) 和 [字体许可](sim/Preview-OFL.txt)。运行时与 FFmpeg 许可随应用打包。

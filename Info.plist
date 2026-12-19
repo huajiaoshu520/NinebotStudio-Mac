@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleLocalizations</key><array><string>zh_CN</string></array>
+<key>CFBundleExecutable</key><string>TFTStudio</string>
+<key>CFBundleName</key><string>TFT Studio</string>
+<key>CFBundleDisplayName</key><string>TFT Studio</string>
+<key>CFBundleIconFile</key><string>Studio.icns</string>
+<key>CFBundleIdentifier</key><string>local.tftstudio.desktop</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSMinimumSystemVersion</key><string>27.3</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict>
+ <key>CFBundleTypeName</key><string>TFT Studio 工程</string>
+ <key>CFBundleTypeRole</key><string>Editor</string>
+ <key>LSHandlerRank</key><string>Owner</string>
+ <key>LSItemContentTypes</key><array><string>local.tftstudio.project</string></array>
+</dict></array>
+<key>UTExportedTypeDeclarations</key><array><dict>
+ <key>UTTypeIdentifier</key><string>local.tftstudio.project</string>
+ <key>UTTypeDescription</key><string>TFT Studio 工程</string>
+ <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+ <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>tftproj</string></array></dict>
+</dict></array>
+</dict></plist>

@@ -135,15 +135,10 @@ function hits(){
    $('hits').append(r)
  }
 }
-function region(l){
- if(l.id==='speed')return [l.x,l.y,l.w,108]
- return [l.x,l.y,l.w,l.h]
-}
 function prepareCanvas(){
  const c=flat.getContext('2d')
  c.drawImage(stock,0,0)
- for(const l of doc.layers)if(l.id!=='dial'&&l.id!=='park')c.clearRect(...region(l))
- c.clearRect(330,318,82,2);c.clearRect(457,318,50,4)
+ for(const l of doc.layers)if(l.id!=='dial'&&l.id!=='park')c.clearRect(l.x,l.y,l.w,l.h)
 }
 function draw(){
  if(!doc)return
@@ -159,10 +154,6 @@ function draw(){
    if(l.id==='dial'||hit.hidden)continue
    if(l.id==='park'){
     c.drawImage(parked,l.x,l.y,l.w,l.h,x,y,l.w,l.h)
-   }else if(l.id==='speed'){
-    c.drawImage(stock,...region(l),x,y,l.w,108)
-    c.drawImage(stock,330,318,82,2,x+8,y+108,82,2)
-    c.drawImage(stock,457,318,50,4,x+135,y+108,50,4)
    }else c.drawImage(l.id==='speedUnit'?parked:stock,l.x,l.y,l.w,l.h,x,y,l.w,l.h)
  }
  const [x,y]=place(dial)

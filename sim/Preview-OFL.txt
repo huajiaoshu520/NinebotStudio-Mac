@@ -1,4 +1,4 @@
-TFT Preview is a 600-weight subset of Noto Sans SC.
+TFT Preview and TFT Digits are 600-weight subsets of Noto Sans SC.
 https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'

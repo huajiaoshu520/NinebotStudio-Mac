@@ -34,8 +34,8 @@ _GROUPS = (
     ('gear', '挡位', (352, 132, 150, 28), (-352, 352, -132, 320),
      (0x6240, 0x628c, 0x62d8)),
     # Bounds describe visible ink in the reference frame. The stock LVGL
-    # label starts 38 px higher. One, two and three digits move together.
-    ('speed', '车速数字', (322, 210, 210, 112), (-283, 289, -148, 140),
+    # label starts 12 px higher. One, two and three digits move together.
+    ('speed', '车速数字', (322, 184, 210, 112), (-283, 289, -148, 166),
      (0xb190, 0xb348, 0xb2f0, 0xb1e8, 0xb298, 0xb240)),
     ('park', 'P / R / H 大字', (349, 182, 160, 116), (-283, 289, -148, 140),
      (0x6454,)),

@@ -2,11 +2,17 @@
 
 TFT Studio 是一款在 Apple 芯片 Mac 上运行的九号 TFT 仪表编辑器。可拖动组件、替换主屏背景与开机画面，并用本机 QEMU 预览。应用不连接车辆，不含车辆固件。
 
-[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.1/TFT_Studio_0.1.1_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.1)
+[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.2/TFT_Studio_0.1.2_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.2)
 
-## 0.1.1 更新
+## 0.1.2 预览校正
 
-在组件布局上方切换「车速」与「P / R / H」。车速数字和挡位大字可以分别拖动。新导入的原厂 BIN 默认将车速上移 26 像素、P/R/H 左移 2 像素。预览和导出使用同一套坐标。选择「还原全部原厂位置」可以取消所有位置调整。
+画布和 QEMU 使用专用数字字体，修复车速偏低、充电数字重叠和压住百分号的问题。时间、功率、电量、续航和里程等读数也已校正。预览字体不会写入导出的 BIN。
+
+车速原厂位置现为画布坐标 (322, 184)，导出时不再默认上移 26 像素。打开 0.1.1 工程会保留已保存的画布坐标，重新导出的车速位移会按新基准计算。0.1.0 工程保留原有手动位移。建议另存工程并用 0.1.2 或更新版本打开。
+
+## 车速与 P/R/H
+
+在组件布局上方切换「车速」与「P / R / H」。车速数字和挡位大字可以分别拖动。新导入的原厂 BIN 保留原厂车速位置，默认将 P/R/H 左移 2 像素。预览和导出使用同一套坐标。选择「还原全部原厂位置」可以取消所有位置调整。
 
 ## 适用范围
 

@@ -27,8 +27,18 @@ def encode(pixels):
         png=pngdata(source)
         if len(png)<=limit:return png
     raise ValueError('底图细节超过原厂空间，请用深色、噪点较少的图片。')
+def profile(xip):
+    if len(xip) == 0x446004:
+        routine = ROUTINE[:-12] + pack('<3I',0x341c242d,0x3436a014,0x341c5c2f)
+        return (0x1366ca,0x445a04,0x26a018,routine,bytes.fromhex('8bf7b1fe'),
+                bytes.fromhex('0ff39bf9'),'199de1e4d0b56bd98b9ad95a416e692ccaa7cabea330ecd00a9c929079610c97')
+    return (CALL,HOOK,ART,ROUTINE,bytes.fromhex('8cf787fd'),bytes.fromhex('0cf377ff'),
+            '5903b0bbb9c4c28c448899fc02ccd3b47eca11f56f40a2a673abd10b92dd8a68')
+
 def apply(xip,pixels):
-    if xip[CALL:CALL+4]!=bytes.fromhex('8cf787fd') or any(xip[HOOK:HOOK+len(ROUTINE)]) or hashlib.sha256(xip[ART-24:ART+CAP]).hexdigest()!='5903b0bbb9c4c28c448899fc02ccd3b47eca11f56f40a2a673abd10b92dd8a68':
+    CALL,HOOK,ART,ROUTINE,original,custom,digest = profile(xip)
+    ADDRESS = 0x340ffffc + ART
+    if xip[CALL:CALL+4]!=original or any(xip[HOOK:HOOK+len(ROUTINE)]) or hashlib.sha256(xip[ART-24:ART+CAP]).hexdigest()!=digest:
         raise ValueError('底图资源与原厂布局不符。')
     png=encode(pixels)
     data=pack('<6I',0x219,W+(H<<16),0,len(png),ADDRESS+24,0)+png
@@ -39,6 +49,6 @@ def apply(xip,pixels):
     fade=pack('<6I',0x919,384+(196<<16),192,len(sm),ADDRESS+len(data),0)
     x=bytearray(xip)
     x[ART-24:ART+CAP]=fade+(data+sm).ljust(CAP,b'\0')
-    x[CALL:CALL+4]=bytes.fromhex('0cf377ff')
+    x[CALL:CALL+4]=custom
     x[HOOK:HOOK+len(ROUTINE)]=ROUTINE
     return x

@@ -169,7 +169,7 @@ def interact(vm, folder):
             reason = (vm._run/"qemu.log").read_text(errors="replace").strip().splitlines()
             raise RuntimeError("QEMU 已退出" + ("，" + reason[-1][:180] if reason else ""))
         if not ready and now-start > 25:
-            raise RuntimeError("预览启动超时，请检查导入镜像是否匹配 TFT 2.5.15 或 2.5.17")
+            raise RuntimeError("预览启动超时，请检查导入镜像是否匹配 TFT 2.5.15、2.5.17 或 2.6.2")
         if vm.powered and settled is None:
             trace = log.read_bytes() if log.is_file() else b""
             # Finishing video decoding is earlier than the first painted dashboard.

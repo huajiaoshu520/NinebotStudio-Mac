@@ -1,4 +1,4 @@
-"""Layout editing for the factory 854 by 480 TFT 2.5.15 and 2.5.17.
+"""Layout editing for the factory 854 by 480 TFT 2.5.15, 2.5.17 and 2.6.2.
 
 Coordinates are screen pixels. Keep shared layers inside their native parent,
 and move the existing LVGL objects including their hidden state variants. The
@@ -71,7 +71,6 @@ _CALL = 0x341c6c02 - 0x340ffffc
 _STOCK = bytes.fromhex('fff75cff')  # bl 0x341c6abe
 _EDITED = bytes.fromhex('79f3fdff')  # bl 0x34540c00
 _START = 0x34540c00 - 0x340ffffc
-_SPACE = _SIZE - _START
 _ROW = Struct('<Hhh')
 _CODE = bytes.fromhex(
     '30b4 0369 1c0c 43f60e05 ac42 0dd1 '  # push r4,r5; check user_data high word 0x380e
@@ -81,47 +80,66 @@ _CODE = bytes.fromhex(
 )
 _MAGIC = b'TFTLAY01'
 _END = _ROW.pack(0xffff, 0, 0)
-_ZERO = bytes(_SPACE)
 _SHA = '75041b630c3ada179eaf68561f7bff521efaf9b263ffc46cfd28ad7235bdd52c'
 
 
-def _check(ok, error='固件布局与已验证的原厂 2.5.15 或 2.5.17 不匹配。'):
+def _check(ok, error='固件布局与已验证的原厂 2.5.15、2.5.17 或 2.6.2 不匹配。'):
     if not ok:
         raise ValueError(error)
 
 
-def _block(offsets):
-    rows = sorted((tag + 4, *offsets[key]) for key, _, _, _, ids in _GROUPS
-                  if offsets.get(key, (0, 0)) != (0, 0) for tag in ids)
+# 2.6.2 retains the widget geometry, with three relocated resource groups.
+def _profile(xip):
+    if len(xip) == 0x446004:
+        return (0xc9272, 0x445b04, bytes.fromhex('7cf347fc'),
+                _CODE.replace(bytes.fromhex('43f60e05'), bytes.fromhex('43f60b05'))[:-4]
+                + pack('<I', 0x341c912b),
+                '17ee47805b6f4d660fa817059d38d76f98b92c7d25b012b227efdc0c5cab059e')
+    _check(len(xip) == _SIZE)
+    return _CALL, _START, _EDITED, _CODE, _SHA
+
+
+def _tags(xip):
+    for key, _, _, _, ids in _GROUPS:
+        for tag in ids:
+            if len(xip) == 0x446004:
+                tag -= 0x388 if tag < 0x6000 else 0x380 if tag <= 0xaf8c else 0x328
+            yield tag + 4, key
+
+
+def _block(offsets, xip):
+    _, start, _, code, _ = _profile(xip)
+    space = len(xip) - start
+    rows = sorted((tag, *offsets[key]) for tag,key in _tags(xip)
+                  if offsets.get(key, (0, 0)) != (0, 0))
     if not rows:
-        return _ZERO
+        return bytes(space)
     body = b''.join(_ROW.pack(*row) for row in rows) + _END
-    block = _CODE + _MAGIC + pack('<I', crc32(body)) + body
-    _check(len(block) <= _SPACE, '组件过多，已超出原厂可用布局空间。')
-    return block.ljust(_SPACE, b'\0')
+    block = code + _MAGIC + pack('<I', crc32(body)) + body
+    _check(len(block) <= space, '组件过多，已超出原厂可用布局空间。')
+    return block.ljust(space, b'\0')
 
 
 def _read(xip):
-    _check(len(xip) == _SIZE and int.from_bytes(xip[:4], 'big') == _SIZE - 4)
-    call = xip[_CALL:_CALL+4]
-    _check(call in (_STOCK, _EDITED))
-    # The two supported factory builds have identical layout code. Graphics and
-    # the boot video are outside this interval and can be edited independently.
-    head = bytes(xip[:_CALL]) + _STOCK + bytes(xip[_CALL+4:0x140000])
-    # A custom underlay uses one more verified call site inside this interval.
-    bgcall=0x1332b2
-    if head[bgcall:bgcall+4] == bytes.fromhex('0cf377ff'):
-        import background
-        _check(xip[background.HOOK:background.HOOK+len(background.ROUTINE)] == background.ROUTINE)
-        head=head[:bgcall]+bytes.fromhex('8cf787fd')+head[bgcall+4:]
-    _check(sha256(head).hexdigest() == _SHA)
-    block = xip[_START:]
+    import background
+    pos, start, edited, code, digest = _profile(xip)
+    _check(int.from_bytes(xip[:4], 'big') == len(xip) - 4)
+    call = xip[pos:pos+4]
+    _check(call in (_STOCK, edited))
+    head = bytearray(xip[:0x140000])
+    head[pos:pos+4] = _STOCK
+    bgcall, hook, _, routine, original, custom, _ = background.profile(xip)
+    if head[bgcall:bgcall+4] == custom:
+        _check(xip[hook:hook+len(routine)] == routine)
+        head[bgcall:bgcall+4] = original
+    _check(sha256(head).hexdigest() == digest)
+    block = xip[start:]
     if call == _STOCK:
-        _check(block == _ZERO, '原厂布局预留区域已被占用，未写入。')
+        _check(not any(block), '原厂布局预留区域已被占用，未写入。')
         return {}
     error = '布局数据不完整或已损坏。'
-    _check(block[:60] == _CODE + _MAGIC, error)
-    lookup = {tag + 4: key for key, _, _, _, ids in _GROUPS for tag in ids}
+    _check(block[:60] == code + _MAGIC, error)
+    lookup = dict(_tags(xip))
     offsets = {}
     for i in range(64, len(block) - _ROW.size + 1, _ROW.size):
         tag, dx, dy = _ROW.unpack_from(block, i)
@@ -129,7 +147,7 @@ def _read(xip):
             break
         _check(tag in lookup, error)
         offsets[lookup[tag]] = (dx, dy)
-    _check(_block(offsets) == block and bool(offsets), error)
+    _check(_block(offsets, xip) == block and bool(offsets), error)
     return offsets
 
 
@@ -163,6 +181,7 @@ def apply(xip: bytes, positions: dict) -> bytes:
                    all(type(v) is int for v in xy), label + '需要两个整数坐标。')
             offsets[key] = (xy[0]-x, xy[1]-y)
         _validate(label, limits, *offsets.get(key, (0, 0)))
-    block = _block(offsets)
-    call = _STOCK if block == _ZERO else _EDITED
-    return bytes(xip[:_CALL]) + call + bytes(xip[_CALL+4:_START]) + block
+    pos, start, edited, _, _ = _profile(xip)
+    block = _block(offsets, xip)
+    call = edited if any(block) else _STOCK
+    return bytes(xip[:pos]) + call + bytes(xip[pos+4:start]) + block

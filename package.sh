@@ -17,6 +17,6 @@ ditto -c -k --norsrc --noextattr --keepParent "$folder" "$stage/app.zip"
 unzip -tq "$stage/app.zip"
 ditto -xk "$stage/app.zip" "$stage/check"
 codesign --verify --deep --strict "$stage/check/TFT Studio Mac/TFT Studio.app"
-target=dist/TFT_Studio_0.1.2_Mac_arm64.zip
+target=dist/TFT_Studio_0.1.3_Mac_arm64.zip
 mv "$stage/app.zip" "$target"
 shasum -a 256 "$target"

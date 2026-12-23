@@ -21,7 +21,7 @@
 <main id="welcome" class="dots">
  <div class="welcomeBox"><div class="welcomeBody"><div class="eyebrow">TFT STUDIO　 /　MAC</div>
  <h1>从原厂仪表开始</h1>
- <p>选择 2.5.15 或 2.5.17 的原厂 BIN。<br>按住 ⌘ 同时选择两版，就能共用一套设计。</p>
+ <p>选择 2.5.15、2.5.17 或 2.6.2 的原厂 BIN。<br>按住 ⌘ 同时选择多版，就能共用一套设计。</p>
  <button data-act="open" data-icon="folder" class="cta">打开固件或工程</button>
  <button data-act="sample" hidden>打开本机双版本示例</button>
  </div><div class="mock"><img src="stock.png"><div></div></div></div>
@@ -62,16 +62,16 @@
  </section>
  <section id="boot" hidden class="page two">
   <article class="dots">
-   <div class="row bar"><div><strong>开机画面</strong><span id="movieName" class="muted"></span></div><button data-act="replay" data-icon="reset">重播</button></div>
+   <div class="row bar"><div><strong>开机画面</strong><span id="movieName" class="muted"></span></div><select id="bootVersion" aria-label="开机预览版本"></select><button data-act="replay" data-icon="reset">重播</button></div>
    <div class="stage"><video id="movie" muted controls playsinline preload="auto"></video></div>
    <div class="row foot"><span data-icon="film">本地视频预览</span><span>00:00　—　00:02</span></div>
   </article>
   <aside class="right">
    <div class="heading"><b>开机素材</b></div>
    <div class="pad scroll"><button data-act="movie" class="cta wide" data-icon="picture">选择图片或视频</button>
-   <p>可用 PNG、JPEG、HEIC、MP4 或 MOV。自动居中裁切，视频取前 2 秒，短片用末帧补齐，音轨会移除。</p>
+   <p>可用 PNG、JPEG、HEIC、MP4 或 MOV。自动居中裁切，视频按各版本时长截取，短片用末帧补齐，音轨会移除。</p>
    <div class="rule"></div><b>原厂播放规格</b>
-   <dl><dt>编码</dt><dd>H.264</dd><dt>视频尺寸</dt><dd>856 × 480</dd><dt>帧数</dt><dd>30 帧</dd><dt>帧率</dt><dd>15 FPS</dd><dt>时长</dt><dd>2 秒</dd></dl>
+   <dl><dt>编码</dt><dd>H.264</dd><dt>视频尺寸</dt><dd>856 × 480</dd><dt>帧数</dt><dd id="frames">30 帧</dd><dt>帧率</dt><dd>15 FPS</dd><dt>时长</dt><dd id="duration">2 秒</dd></dl>
    <p>自动压缩到原厂预留空间。建议使用横屏、主体清晰、变化较小的片段。</p>
    <button data-act="resetBoot" class="wide" data-icon="reset">恢复原厂画面</button></div>
    <div class="bottom"><button data-act="run" class="cta wide" data-icon="play">在 QEMU 中开机</button></div>
@@ -112,7 +112,7 @@
   </aside>
  </section>
 </main>
-<footer><div id="versions">支持原厂 TFT 2.5.15 / 2.5.17</div><button hidden id="attach" data-act="attach" class="plain">＋ 加入另一版原厂 BIN</button><div id="stats"></div></footer>
+<footer><div id="versions">支持原厂 TFT 2.5.15 / 2.5.17 / 2.6.2</div><button hidden id="attach" data-act="attach" class="plain">＋ 加入另一版原厂 BIN</button><div id="stats"></div></footer>
 <div id="busy" hidden><div><i></i><b id="waiting"></b></div></div>
 <div id="toast" hidden></div>
 <dialog id="report"><h2 id="reportTitle"></h2><div id="details"></div><div class="actions"><button data-act="reveal" data-icon="folder">在访达中显示</button><button class="cta" data-act="dismiss">完成</button></div></dialog>

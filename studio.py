@@ -1,4 +1,4 @@
-"""TFT Studio · local, deterministic edits of two verified factory releases."""
+"""TFT Studio · local, deterministic edits of three verified factory releases."""
 import sys, json, io, base64, hashlib, struct, zlib, os, tempfile, subprocess, re
 from zipfile import ZipFile, ZIP_STORED
 from pathlib import Path
@@ -9,6 +9,7 @@ XIP='nuttx_a7_psram_xip.bin'
 BOOT=0x388fbc
 SIZE=134364
 BASES={
+ '2.6.2':'1668509885bf83b1c15865d89865b51e3f8b291422ace1f6feac753b045cff19',
  '2.5.15':'acc94b4b4a66eb70ef097796c4c9f57162ee3050dffb708f0ec47b2ec062d775',
  '2.5.17':'168b3adaa719cd47c590d53d70482cc58dd35bf2a74db3398f5320641ef4e3b8'}
 SLOTS={
@@ -16,6 +17,11 @@ SLOTS={
  'nuttx_ap.bin':(0xc0000,2424700,'23ca0756da97dd932f732bb8ae9976284763ed0f92389e27aa2db4a969c96b75'),
  'nuttx_a7.bin':(0x340000,197092,'bb43d813c36e37d54541529eae5c1e5b031814e6be6cc369c702d7990d971b97'),
  XIP:(0x380000,4460548,None)}
+SLOTS262={
+ 'nuttx_ota.bin':(0x40000,512384,'f09c50a63a3933da1e79f59c7827166a12394d9f37de23af7b654d897a121091'),
+ 'nuttx_ap.bin':(0xc0000,2458852,'f71e45d2929f2e1c2591c1fd401f00c7aba797e67e21a53c450cc8ff4508c988'),
+ 'nuttx_a7.bin':(0x340000,121660,'0fa005383de8e5da78d8eab07a36ba3b42117c41a12a2bb805d495c076ac12f7'),
+ XIP:(0x380000,4481028,None)}
 sig=b'\x89PNG\r\n\x1a\n'
 def require(ok,reason):
     if not ok: raise ValueError(reason)
@@ -40,13 +46,14 @@ def write(p,data):
         if tmp and tmp.exists():tmp.unlink()
 def parts(raw,stock):
     require(len(raw)>150 and raw[:4]==b'D2X5' and raw[16:20]==b'\0\0\0\x80' and raw[128:132]==b'PK\3\4','不是完整的 TFT 原厂包。')
-    v={b'\x00\x02\x05\x0f':'2.5.15',b'\x00\x02\x05\x11':'2.5.17'}.get(raw[20:24])
-    require(v,'目前只支持原厂 TFT 2.5.15 和 2.5.17。')
+    v={bytes.fromhex('00020602'):'2.6.2',b'\x00\x02\x05\x0f':'2.5.15',b'\x00\x02\x05\x11':'2.5.17'}.get(raw[20:24])
+    require(v,'目前只支持原厂 TFT 2.5.15、2.5.17 和 2.6.2。')
+    slots=SLOTS262 if v=='2.6.2' else SLOTS
     with ZipFile(io.BytesIO(raw[128:])) as z:
-        names=set(SLOTS)|{k+'.md5' for k in SLOTS}
+        names=set(slots)|{k+'.md5' for k in slots}
         require(len(z.filelist)==8 and set(z.namelist())==names and not z.comment,'固件组件清单不完整。')
         out={}
-        for k,(_,n,h) in SLOTS.items():
+        for k,(_,n,h) in slots.items():
             a=z.getinfo(k); b=z.getinfo(k+'.md5')
             require(a.file_size==n and b.file_size==16 and a.compress_type==8 and b.compress_type==0 and a.flag_bits==b.flag_bits==0,'固件组件布局不匹配。')
             buf=z.read(a)
@@ -67,11 +74,16 @@ def repack(raw,x):
         k=info.filename; start=info.header_offset
         end=entries[i+1].header_offset if i+1<len(entries) else cd
         n,e,c=struct.unpack_from('<HHH',central,pos+28)
-        require(end-start==30+n+info.compress_size and not info.extra and central[pos+46:pos+46+n]==k.encode(),'固件目录顺序不受支持。')
+        # OTA 2.6.2 has distinct local and central timestamp/Unix extra fields.
+        local_n,local_e=struct.unpack_from('<HH',original,start+26)
+        payload=start+30+local_n+local_e
+        require(local_n==n and end==payload+info.compress_size and
+                original[start+30:start+30+n]==central[pos+46:pos+46+n]==k.encode(),
+                '固件目录顺序不受支持。')
         struct.pack_into('<I',central,pos+42,len(body))
         if k in updates:
             content=updates[k];data=zlib.compress(content,9)[2:-4] if k==XIP else content
-            local=bytearray(original[start:start+30+n]);values=(zlib.crc32(content),len(data),len(content))
+            local=bytearray(original[start:payload]);values=(zlib.crc32(content),len(data),len(content))
             struct.pack_into('<III',local,14,*values);struct.pack_into('<III',central,pos+16,*values)
             body.extend(local+data)
         else:body.extend(original[start:end])
@@ -88,6 +100,10 @@ class Package:
         self.raw=crypto('decode',self.source) if self.wrapped else self.source
         self.version,self.parts=parts(self.raw,True)
         self.x=self.parts[XIP]
+        self.modern=self.version=='2.6.2'
+        self.boot=0x3a3c90 if self.modern else BOOT
+        self.template=self.x[self.boot:self.boot+(47757 if self.modern else SIZE)]
+        self.family='short' if self.modern else 'long'
     def render(self,settings):
         import layout
         loc=settings.get('positions',{})
@@ -99,9 +115,14 @@ class Package:
         x=bytearray(layout.apply(self.x,loc) if loc else self.x)
         if settings.get('movie'):
             import boot
-            m=un64(settings['movie'])
+            movie=settings['movie']
+            if isinstance(movie,dict):
+                movie=movie.get(self.family)
+            require(isinstance(movie,str),'工程缺少对应版本的开机画面。')
+            m=un64(movie)
+            require(len(m)==len(self.template),'开机动画规格不匹配，请重新选择开机素材。')
             boot.validate(m)
-            x[BOOT:BOOT+SIZE]=m
+            x[self.boot:self.boot+len(m)]=m
         if settings.get('assets'):
             registry=images(self.x)
             for key,edit in settings['assets'].items():
@@ -109,7 +130,7 @@ class Package:
                     x=background.apply(x,pixels(edit,854,480))
                     continue
                 require(key in registry,'工程含有未知素材。')
-                old=registry[key];off=int(key,16)
+                old=registry[key];off=asset_offset(key,self.modern)
                 data=recolor(old,edit) if isinstance(edit,str) else replacement(old,edit)
                 require(len(data)==len(old) and x[off:off+len(old)]==old,'素材与布局区域冲突。')
                 x[off:off+len(old)]=data
@@ -131,6 +152,11 @@ class Package:
         return data,recovered
 
 def mkchunk(t,b):return struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b))
+def asset_offset(key,modern):
+    # Projects use 2.5.x IDs. Three spans of identical PNGs moved in 2.6.2.
+    i=int(key,16)
+    return i+(0 if not modern else 0x1ac44 if i<0x34b82c else 0x1acd4 if i<0x3a9cdc else 0x5a84)
+
 def images(x):
     result={};i=0
     while True:
@@ -142,7 +168,11 @@ def images(x):
         p=x[i:i+n]
         if p[-8:-4]!=b'IEND' or p[12:16]!=b'IHDR' or p[25]!=3 or p[24] not in (1,2,4,8):continue
         w,h=struct.unpack_from('>II',p,16)
-        if 4<=w<=854 and 4<=h<=480 and p[28]==0:result[format(i,'x')]=p
+        if 4<=w<=854 and 4<=h<=480 and p[28]==0:
+            key=i
+            if len(x)==4481028:
+                key-=0x1ac44 if i<0x34b82c+0x1acd4 else 0x1acd4 if i<0x3a9cdc+0x5a84 else 0x5a84
+            result[format(key,'x')]=p
 def recolor(p,code):
     require(re.fullmatch('#[0-9a-fA-F]{6}',code),'请选择有效的颜色。')
     rgb=bytes.fromhex(code[1:])
@@ -190,7 +220,7 @@ def replacement(p,spec):
 LABELS={'36d5cc':'功率表底盘','36ef2c':'副页仪表','3851fc':'充电环','3459ec':'充电底盘','3bc1dc':'中央内圈','37c56c':'副页圆环'}
 def source_list(paths):
     result=[Package(path) for path in paths]
-    require(1<=len(result)<=2 and len({p.version for p in result})==len(result),'请选择一个原厂包，或同时选择 2.5.15 和 2.5.17 各一个。')
+    require(1<=len(result)<=3 and len({p.version for p in result})==len(result),'请选择不同版本的原厂包，每版限一份。')
     return sorted(result,key=lambda p:p.version)
 def metadata(p):
     import layout
@@ -200,7 +230,7 @@ def metadata(p):
         ls.append(dict(id=i,w=w,h=h,bytes=len(data),name=LABELS.get(i,''),png=b64(data)))
     ls.sort(key=lambda row:(not row['name'],-row['w']*row['h'],row['id']))
     ls.insert(0,dict(id='background',name='主屏背景',w=854,h=480,bytes=background.CAP-24-64-192*196,png=b64(background.pngdata(bytes([0,0,0,255])*(854*480)))))
-    return dict(layers=layout.components(p.x),gallery=ls,boot=b64(p.x[BOOT:BOOT+SIZE]))
+    return dict(layers=layout.components(p.x),gallery=ls,boot=b64(p.template))
 def load(paths):
     files=list(map(Path,paths));settings={'positions':{'speed':[322,184],'park':[347,182]}};title=''
     if len(files)==1 and files[0].suffix.lower()=='.tftproj':
@@ -223,7 +253,7 @@ def load(paths):
                 positions.update(speed=[xy[0],xy[1]+12],park=[xy[0]+27,xy[1]+10])
         files=[pr.parent/Path(s) for s in obj['sources']]
         title=pr.stem
-    require(1<=len(files)<=2,'一次最多打开两个不同版本。')
+    require(1<=len(files)<=3,'一次最多打开三个不同版本。')
     pkgs=source_list(files)
     for p in pkgs:
         if settings:p.render(settings)
@@ -234,19 +264,35 @@ def load(paths):
             old=images(pkgs[-1].x)[key]
             img=recolor(old,edit) if isinstance(edit,str) else replacement(old,edit)
         previews[key]=b64(img)
-    return dict(previews=previews,paths=[str(p.path) for p in pkgs],versions=[p.version for p in pkgs],title=title,edits=settings,**metadata(pkgs[-1]))
+    return dict(boots={p.family:b64(p.template) for p in pkgs},previews=previews,paths=[str(p.path) for p in pkgs],versions=[p.version for p in pkgs],title=title,edits=settings,**metadata(pkgs[-1]))
 def run(c):
     op=c['op']
-    if op=='open':return load(c['files'])
+    if op=='open':
+        model=load(c['files'])
+        if c.get('movie'):
+            import boot
+            movie=c['movie']
+            if isinstance(movie,str):
+                movie={'short' if len(un64(movie))==boot.SHORT_BYTES else 'long':movie}
+            for family,template in model['boots'].items():
+                if family not in movie:
+                    with tempfile.TemporaryDirectory() as folder:
+                        clip=Path(folder)/'previous.mp4'
+                        data=un64(next(iter(movie.values())))
+                        boot.validate(data)
+                        clip.write_bytes(data)
+                        movie[family]=b64(boot.convert(clip,un64(template)))
+            model['attachedMovie']=movie
+        return model
     pkgs=source_list(list(map(Path,c['paths'])))
     src=pkgs[-1]
     if op=='boot':
         import boot
         source=Path(c['file'])
         require(source.is_file() and source.stat().st_size<2**31,'请选择小于 2 GB 的本地图片或视频。')
-        result=boot.convert(source,src.x[BOOT:BOOT+SIZE])
-        require(len(result)==SIZE,'开机动画长度不匹配。')
-        return dict(movie=b64(result),name=source.name)
+        templates={p.family:p.template for p in pkgs}
+        movies={family:b64(boot.convert(source,template)) for family,template in templates.items()}
+        return dict(movie=movies if len(movies)>1 else movies[src.family],name=source.name)
     if op=='asset':
         key=c['id']
         if key=='background':
@@ -273,7 +319,7 @@ def run(c):
         p=next(p for p in pkgs if p.version==c['version'])
         _,decoded=p.build(settings)
         flash=bytearray(b'\xff'*(16<<20))
-        for name,(addr,_,_) in SLOTS.items():flash[addr:addr+len(decoded[name])]=decoded[name]
+        for name,(addr,_,_) in (SLOTS262 if p.modern else SLOTS).items():flash[addr:addr+len(decoded[name])]=decoded[name]
         write(dest,flash)
         return dict(ready=True)
     if op=='export':

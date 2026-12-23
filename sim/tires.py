@@ -67,11 +67,12 @@ def _poke(stream, address, value):
     _exchange(stream, f"poke {command}", f"poked {command}\n".encode("ascii"))
 
 
-def setup(control_path: Path, fields):
+def setup(control_path: Path, fields, modern=False):
     """Reserve the virtual tire topic after its original subscription is confirmed."""
+    descriptors, record = (0x34001cd0, 0x34044488) if modern else (_DESCRIPTORS, _TOPIC_RECORD)
     announced = tuple(tuple(field) for field in fields)
     if announced not in (_ORIGINAL_FIELDS, FIELDS):
-        raise RuntimeError("当前仪表固件的订阅格式与 TFT v2.5.17 胎压模拟不匹配")
+        raise RuntimeError("当前仪表固件的订阅格式与 TFT 胎压模拟不匹配")
     if not stat.S_ISSOCK(control_path.lstat().st_mode):
         raise RuntimeError("QEMU 的本地胎压控制套接字无效")
 
@@ -81,21 +82,21 @@ def setup(control_path: Path, fields):
         control.settimeout(1.5)
         control.connect(str(control_path))
         with control.makefile("rwb") as stream:
-            configuration, pointer, count = _peek(stream, _TOPIC_RECORD, 3)
-            if pointer != _DESCRIPTORS or configuration & 0xFFFF != 0x6401:
+            configuration, pointer, count = _peek(stream, record, 3)
+            if pointer != descriptors or configuration & 0xFFFF != 0x6401:
                 raise RuntimeError("当前 QEMU 仪表的胎压订阅尚未就绪或布局不匹配")
-            original = _peek(stream, _DESCRIPTORS, 16) + _peek(stream, _DESCRIPTORS + 64, 6)
+            original = _peek(stream, descriptors, 16) + _peek(stream, descriptors + 64, 6)
             staged = replacement + expected[len(replacement):]
             if original == staged and count & 0xFF == len(FIELDS):
                 return FIELDS
             if original != expected or count & 0xFF != len(_ORIGINAL_FIELDS):
-                raise RuntimeError("当前 QEMU 仪表的内存布局与 TFT v2.5.17 胎压模拟不匹配")
+                raise RuntimeError("当前 QEMU 仪表的内存布局与 TFT 胎压模拟不匹配")
 
             changes = []
             for offset, (before, after) in enumerate(zip(original, replacement)):
                 if before != after:
-                    changes.append((_DESCRIPTORS + offset * 4, before, after))
-            changes.append((_TOPIC_RECORD + 8, count, (count & ~0xFF) | len(FIELDS)))
+                    changes.append((descriptors + offset * 4, before, after))
+            changes.append((record + 8, count, (count & ~0xFF) | len(FIELDS)))
             attempted = []
             try:
                 for address, before, after in changes:

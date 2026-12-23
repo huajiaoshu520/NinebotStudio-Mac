@@ -2,7 +2,13 @@
 
 TFT Studio 是一款在 Apple 芯片 Mac 上运行的九号 TFT 仪表编辑器。可拖动组件、替换主屏背景与开机画面，并用本机 QEMU 预览。应用不连接车辆，不含车辆固件。
 
-[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.2/TFT_Studio_0.1.2_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.2)
+[下载 Mac 应用](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/download/v0.1.3/TFT_Studio_0.1.3_Mac_arm64.zip) · [使用说明](使用说明.md) · [发行页](https://github.com/huajiaoshu520/NinebotStudio-Mac/releases/tag/v0.1.3)
+
+## 0.1.3 支持 TFT 2.6.2
+
+可单独打开原厂 0262.bin，也可同时选择 2.5.15、2.5.17 和 2.6.2，共用一套设计。多版本工程可在开机画面页和 QEMU 页切换版本。建议先加入全部版本，再选择开机素材，以便直接从原图或视频生成各版动画。如果后加入其他版本，程序会用工程中已有片段转换，可能损失画质或时长。
+
+2.6.2 使用独立的资源位置表和开机视频格式。含 2.6.2 的工程请用 0.1.3 或更新版本打开。仅验证所测原厂完整包和模拟显示，未验证实车或车型兼容性。
 
 ## 0.1.2 预览校正
 
@@ -17,9 +23,9 @@ TFT Studio 是一款在 Apple 芯片 Mac 上运行的九号 TFT 仪表编辑器�
 ## 适用范围
 
 - 需要 Apple 芯片和 macOS 27.3 或更高版本。应用使用本地签名，未经 Apple 公证。
-- 自行导入受支持的原厂 TFT 2.5.15 或 2.5.17 完整 BIN。程序会核对组件和布局。暂不支持改版 BIN、拆分包或 3.5.15。
-- 可编辑 20 组组件、主屏背景和 445 项图片资源。开机图片或视频转换为 2 秒、30 帧的动画。
-- 可保存 `.tftproj` 工程并导出单个 BIN 或双版本 ZIP。工程记录素材及原厂文件路径，分享前请检查个人信息。
+- 自行导入受支持的原厂 TFT 2.5.15、2.5.17 或 2.6.2 完整 BIN。程序会核对组件和布局。暂不支持改版 BIN、拆分包或 3.5.15。
+- 可编辑 20 组组件、主屏背景和 445 项图片资源。开机图片或视频按原厂规格转换，2.5.x 为 30 帧，2.6.2 为 22 帧。
+- 可保存 `.tftproj` 工程并导出单个 BIN 或多版本 ZIP。工程记录素材及原厂文件路径，分享前请检查个人信息。
 - QEMU 使用模拟数据与预览字库。模拟结果不能保证实车兼容性。
 
 ## 从源码构建
@@ -53,11 +59,11 @@ FFMPEG="/path/to/ffmpeg" ./build.sh
 
 ### 测试
 
-准备两份受支持的原厂 BIN，运行以下命令。测试使用临时目录，不会覆盖输入文件。第二条会打开应用窗口，测试拖动、撤销、素材替换、保存、导出与两版模拟器预览。
+准备三份受支持的原厂 BIN，运行以下命令。测试使用临时目录，不会覆盖输入文件。第二条会打开应用窗口，测试拖动、撤销、素材替换、保存、导出与三版模拟器预览。
 
 ```sh
-./test.sh "/path/to/2.5.15.bin" "/path/to/2.5.17.bin"
-/usr/bin/python3 tests/gui.py "/path/to/2.5.15.bin" "/path/to/2.5.17.bin"
+./test.sh "/path/to/2.5.15.bin" "/path/to/2.5.17.bin" "/path/to/0262.bin"
+/usr/bin/python3 tests/gui.py "/path/to/2.5.15.bin" "/path/to/2.5.17.bin" "/path/to/0262.bin"
 ```
 
 ## 源码目录

@@ -78,9 +78,19 @@ def preview(image, folder, speed_center):
             event = json.loads(line)
             assert event['event'] != 'error', event
             if event['event'] == 'ready':
-                check_readouts((folder / 'screen.png').read_bytes())
+                # The bridge can accept input before the dashboard finishes painting.
                 screen = folder / 'screen.png'
-                assert digits(screen.read_bytes(), 2, speed_center) >= 317
+                until = time.monotonic()+6
+                while True:
+                    frame = screen.read_bytes()
+                    try:
+                        check_readouts(frame)
+                        assert digits(frame, 2, speed_center) >= 317
+                        break
+                    except AssertionError:
+                        if time.monotonic() >= until:
+                            raise
+                        time.sleep(.2)
                 for soc, count in [(85,2),(100,3),(83,2)]:
                     charging = soc != 83
                     proc.stdin.write((json.dumps(dict(charging=charging,soc=soc))+'\n').encode())
@@ -106,12 +116,12 @@ def preview(image, folder, speed_center):
 
 
 def main(paths):
-    assert len(paths) == 2, 'Supply both original BINs'
+    assert len(paths) in (2,3), 'Supply the 2.5.x pair and optionally 2.6.2'
     for frame in ('stock.png', 'park.png'):
         check_readouts((resources/'web'/frame).read_bytes())
     digits((resources/"web/stock.png").read_bytes(),2,240)
     model = studio.load(paths)
-    assert sorted(model['versions']) == ['2.5.15', '2.5.17']
+    assert sorted(model['versions']) == ['2.5.15', '2.5.17', '2.6.2'][:len(paths)]
     assert len(model['layers']) == 20 and len(model['gallery']) == 446
     assert model['edits']['positions'] == {'speed':[322,184],'park':[347,182]}
     sources = studio.source_list(list(map(Path, paths)))
@@ -130,7 +140,17 @@ def main(paths):
                                      (model['edits']['positions'],{'park':(-2,0)})]:
                 assert layout._read(src.render({'positions':coords})) == expected
         movie = studio.run(dict(op='boot', file=str(resources/'web/stock.png'), paths=paths))['movie']
-        boot.validate(studio.un64(movie))
+        for src in sources:
+            clip = movie[src.family] if isinstance(movie,dict) else movie
+            boot.validate(studio.un64(clip))
+            assert len(studio.un64(clip))==len(src.template)
+            assert studio.images(src.x)==studio.images(sources[0].x)
+            assert len(dict(layout._tags(src.x)))==149
+            moved = {layer['id']:[layer['x']+1,layer['y']] for layer in model['layers']}
+            assert len(layout._read(src.render({'positions':moved})))==20
+            single = root / (src.version+'.bin')
+            studio.run(dict(op='export', paths=[str(src.path)], dest=str(single), edits={}))
+            assert single.read_bytes()==src.source
         edits = {'positions': {'speed': [322, 163]}, 'movie': movie}
         request = dict(paths=paths, edits=edits)
         project = root / '测试.tftproj'
@@ -139,8 +159,8 @@ def main(paths):
         archive = root / 'test.zip'
         studio.run(dict(op='export', dest=str(archive), **request))
         with zipfile.ZipFile(archive) as z:
-            assert len(z.namelist()) == 2 and z.testzip() is None
-            for p in sources:
+            assert len(z.namelist()) == len(paths) and z.testzip() is None
+            for p in reversed(sources):
                 assert p.build({})[0] == p.source
                 result = z.read('TFT_v' + p.version + '_Studio.bin')
                 raw = studio.crypto('decode', result) if p.wrapped else result

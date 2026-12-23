@@ -67,27 +67,30 @@ function go(name){
 }
 async function load(opt={}){
  await task('正在校验原厂组件和资源…',async()=>{
-   const d=await rpc('open',opt)
+   const d=await rpc('open',opt.attach?{...opt,movie:state.movie}:opt)
    if(d.cancelled)return
-   if(opt.attach){d.edits=state;d.title=doc.title;d.previews=shownPng}
+   if(opt.attach){d.edits={...state,movie:d.attachedMovie||state.movie};d.title=doc.title;d.previews=shownPng}
    doc=d;state={...defaults(),...doc.edits};undo=[];redo=[];saved=opt.attach?'':JSON.stringify(state)
-   $('attach').hidden=d.versions.length>1
+   $('attach').hidden=d.versions.length>=3
    current='speed';asset=doc.gallery[0].id;shownPng={};cache.clear();for(const [id,png] of Object.entries(d.previews||{}))cache.set(id+JSON.stringify(state.assets[id]),png)
    $('find').value='';$('query').value='';$('filter').value='all'
    $('versions').innerHTML='<span class="accent">●</span> 原厂 TFT　'+d.versions.join('　/　')
    $('version').replaceChildren(...d.versions.map(v=>new Option(v,v)))
    $('version').value=d.versions.at(-1)
+   $('bootVersion').replaceChildren(...d.versions.map(v=>new Option(v,v)))
+   $('bootVersion').hidden=d.versions.length===1
+   $('bootVersion').onchange=()=>{$('version').value=$('bootVersion').value;showMovie()}
    $('nav').hidden=false;$('welcome').hidden=true;$('editor').hidden=false
    enable('save',true);enable('export',true)
    $('count').textContent=d.layers.length
-   const dual=d.versions.length===2
+   const dual=d.versions.length>1
    const out=document.querySelector('[data-act=export]')
    out.innerHTML=icon('arrowOut')+(dual?'导出 ZIP':'导出 BIN')
-   out.title=dual?'将两份独立 BIN 打进一个压缩包  ⌘E':'导出当前固件  ⌘E'
+   out.title=dual?'将各版独立 BIN 打进一个压缩包  ⌘E':'导出当前固件  ⌘E'
    document.querySelector('[data-act=background]').hidden=!d.gallery.some(a=>a.id==='background')
    await Promise.all([stock.decode(),parked.decode()]);showPark=false;prepareCanvas();layers();hits();go('layout');refresh()
    await thumbnails()
-   if(opt.attach)toast("已加入第二版，当前设计将同步导出。")
+   if(opt.attach)toast("已加入新版本，当前设计将同步导出。")
    else if(!doc.title)toast("车速与 P/R/H 已居中，导出时生效。可在右侧还原原厂位置。")
  })
 }
@@ -233,12 +236,17 @@ $('find').oninput=layers
 new ResizeObserver(()=>$('scale').textContent=Math.round($('surface').clientWidth/854*100)+'%').observe($('surface'))
 function showMovie(){
  $('movieName').textContent=state.movie?state.name:'原厂开机视频'
+ $('bootVersion').value=$('version').value
+ const short=$('version').value==='2.6.2',family=short?'short':'long'
+ $('frames').textContent=short?'22 帧':'30 帧'
+ $('duration').textContent=short?'约 1.47 秒':'2 秒'
+ const custom=typeof state.movie==='string'?state.movie:state.movie[family]
  const player=$('movie')
- player.src='data:video/mp4;base64,'+(state.movie||doc.boot)
+ player.src='data:video/mp4;base64,'+(custom||doc.boots[family])
  player.load()
 }
 async function importMovie(){
- await task('正在处理开机画面，检查 30 帧视频…',async()=>{
+ await task('正在处理开机画面，按各版本检查视频…',async()=>{
   const r=await rpc('boot')
   if(r.cancelled)return
   modify(()=>{state.movie=r.movie;state.name=r.name})
@@ -368,7 +376,7 @@ function controller(){
     $(dest).append(b)
    }
  }
- $('version').onchange=()=>{if(sim!=='off')runVM()}
+ $('version').onchange=()=>{if(screen==='boot')showMovie();if(sim!=='off')runVM()}
 }
 function stopVM(){
  sim='off';rpc('stop');$('screen').hidden=true;$('screen').removeAttribute('src')
@@ -492,7 +500,7 @@ async function selftest(){
   await capture();await action('showSpeed')
   if(!$('hit-park').hidden)throw Error('切换车速失败')
   go('boot');await importMovie();await delay(500)
-  info.boot=[state.movie.length,$('movie').readyState,$('movie').videoWidth,$('movie').duration]
+  info.boot=[(typeof state.movie==="string"?state.movie:state.movie.short).length,$('movie').readyState,$('movie').videoWidth,$('movie').duration]
   await capture()
   go('assets');asset='36d5cc';await assetChange('tint')
   asset='background'

@@ -188,15 +188,16 @@ class Studio: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigat
         switch op {
         case "open":
             if request["attach"] as? Bool == true {
-                guard paths.count==1,let more=choose(["bin","raw"],"选择另一版原厂 BIN").first else {reply(cancel);return}
+                guard paths.count<3,let more=choose(["bin","raw"],"选择另一版原厂 BIN").first else {reply(cancel);return}
                 task["files"]=paths+[more]
+                task["movie"]=request["movie"]
                 break
             }
             guard discard() else{reply(cancel);return}
             var files=[String]()
             if request["pending"] as? Bool==true {files=pending;pending=[]}
             else if request["sample"] as? Bool==true && sample {files=[localProject.path]}
-            else {files=choose(["bin","raw","tftproj"],"选择一至两个原厂 BIN，或打开工程",many:true)}
+            else {files=choose(["bin","raw","tftproj"],"选择一至三个原厂 BIN，或打开工程",many:true)}
             if files.isEmpty {reply(cancel);return}
             task["files"]=files
         case "boot":
@@ -222,7 +223,7 @@ class Studio: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigat
             } else {
                 let ext=op=="save" ? "tftproj":(paths.count>1 ? "zip":"bin")
                 let panel=NSSavePanel()
-                panel.nameFieldStringValue=(op=="save" ? "我的仪表":(paths.count>1 ? "TFT_2.5.15_2.5.17":"TFT_v"+(request["version"] as? String ?? "")+"_Studio"))+"."+ext
+                panel.nameFieldStringValue=(op=="save" ? "我的仪表":(paths.count>1 ? "TFT_Studio":"TFT_v"+(request["version"] as? String ?? "")+"_Studio"))+"."+ext
                 panel.allowedContentTypes=[UTType(filenameExtension:ext) ?? .data]
                 if let t=testURL {output=t.appendingPathComponent("test."+ext)}
                 else if panel.runModal() == .OK {output=panel.url}

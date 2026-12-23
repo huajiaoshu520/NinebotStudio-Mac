@@ -78,6 +78,9 @@ class Session:
         for path in (qemu, flash0, flash1):
             if not path.is_file():
                 raise FileNotFoundError(f"找不到文件：{path}")
+        with flash0.open('rb') as flash:
+            flash.seek(0x380000)
+            self.modern = flash.read(4) == bytes.fromhex('00446000')
         self.connected = False
         self.error = None
         self._closing = Event()
@@ -210,6 +213,12 @@ class Session:
                 if field in self._tire_readings: ride[field]=self._tire_readings[field]
         if ride:
             topics[RIDE_TOPIC] = ride
+        if self.modern and READINGS_TOPIC in topics:
+            # 2.6.2 moved odometer, range and SOC to the second subscription.
+            trip = topics[READINGS_TOPIC]
+            trip.pop(0x1B019A97, None)
+            for key in DEFAULT_READINGS:
+                topics.setdefault(1, {})[key] = trip.pop(key)
         return topics
 
     def _serve(self):
@@ -299,6 +308,7 @@ class Session:
                     if now >= replay_at:
                         settled_tire_readings = None
                         published.pop(READINGS_TOPIC, None)
+                        if self.modern: published.pop(1, None)
                         replay_at = now + 8
                     tire_fields = topic_fields.get(tires.TOPIC)
                     if (updates is not None and updates is not settled_tire_readings and
@@ -306,7 +316,7 @@ class Session:
                         settled_tire_readings = updates
                         try:
                             if tire_fields != tires.FIELDS:
-                                topic_fields[tires.TOPIC] = tires.setup(self._control, tire_fields)
+                                topic_fields[tires.TOPIC] = tires.setup(self._control, tire_fields, self.modern)
                             peer.sendall(vehicle_frame(0x01, 0x03, 0xFE, topic_payload(tires.TOPIC, tires.FIELDS, updates)))
                         except (OSError, ValueError, RuntimeError) as error:
                             self.tire_results.put(str(error))
@@ -366,6 +376,8 @@ class Session:
                         fields = tuple(struct.iter_unpack("<IB", body[2:]))
                         topic_fields.pop(topic, None)
                         widths = dict(fields)
+                        if self.modern and any(widths.get(k) != READING_WIDTHS[k] for k in DEFAULT_READINGS):
+                            continue
                         if widths.get(0x72dd56ea) == 2 and widths.get(0x42416f9f) == 1 and sum(widths.values()) < 2032:
                             topic_fields[topic] = fields
                             published.pop(topic, None)
@@ -374,6 +386,8 @@ class Session:
                         widths = dict(fields)
                         required = ({**READING_WIDTHS, **dict.fromkeys(POWER_RATINGS, 16)}
                                     if topic == READINGS_TOPIC else RIDE_WIDTHS)
+                        if self.modern and topic == READINGS_TOPIC:
+                            required = {0x179E08BC:24, 0xCF64F87E:16, 0xAD4A48AE:16}
                         topic_fields.pop(topic, None)
                         published.pop(topic, None)
                         if (sum(width for _, width in fields) <= 254 * 8 and

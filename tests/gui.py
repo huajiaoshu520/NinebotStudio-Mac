@@ -4,7 +4,7 @@ import json, os, subprocess, sys, tempfile, shutil
 
 root = Path(__file__).resolve().parents[1]
 app = root / 'dist/TFT Studio.app/Contents/MacOS/TFTStudio'
-assert len(sys.argv) == 3, 'Supply two stock BIN paths'
+assert 2 <= len(sys.argv) <= 4, 'Supply one to three stock BIN paths'
 files = [str(Path(name).resolve(strict=True)) for name in sys.argv[1:]]
 with tempfile.TemporaryDirectory(prefix='TFT Studio GUI ') as folder:
     work = Path(folder)
@@ -18,4 +18,5 @@ with tempfile.TemporaryDirectory(prefix='TFT Studio GUI ') as folder:
     info = result['info']
     assert not info.get('error') and not result.get('lastError')
     assert info['exported'] and info['drag'] == [322,175] and info['park'] == [354,185] and info['layers']==20
-    assert all(info[v][1] > 0 for v in ('2.5.15','2.5.17'))
+    assert len(info['versions']) == len(files)
+    assert all(info[v][0]=='live' and info[v][1] > 0 for v in info['versions'])

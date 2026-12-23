@@ -1,4 +1,4 @@
-"""Convert local artwork to the stock 2.5.15 / 2.5.17 TFT boot movie."""
+"""Convert local artwork to the stock TFT boot movie."""
 
 import hashlib
 import os
@@ -54,16 +54,29 @@ def _is_template(data):
     return hashlib.sha256(shell).hexdigest() == SHELL_SHA256
 
 
+SHORT_BYTES = 47757
+SHORT_TABLE = struct.Struct(">22I")
+SHORT_START = 964
+SHORT_SHA = "83404cf9d2477ed58d8dccdc1b0cea9646e9fec07715377d89d8b547ed4c568c"
+
+
 def validate(data: bytes) -> None:
     """Reject unknown layouts and invalid sample tables before touching the XIP."""
+    if len(data) == SHORT_BYTES:
+        if hashlib.sha256(data[:742]+data[830:SHORT_START]).hexdigest() != SHORT_SHA:
+            raise ValueError("开机视频容器与 2.6.2 不匹配。")
+        return _samples(data, SHORT_TABLE.unpack_from(data,742), SHORT_START, SHORT_BYTES, 5214)
     if not _is_template(data):
         raise ValueError("开机资源与原厂 2.5.15 / 2.5.17 的视频结构不匹配。")
     sizes = LENGTHS.unpack_from(data, TABLE_START)
-    if min(sizes) < 5 or max(sizes) > MAX_SAMPLE or sum(sizes) > MAX_PAYLOAD:
+    _samples(data, sizes, PAYLOAD_START, PAYLOAD_END, MAX_SAMPLE)
+
+
+def _samples(data, sizes, cursor, limit, peak):
+    if min(sizes) < 5 or max(sizes) > peak or sum(sizes) > limit-cursor:
         raise ValueError("开机视频的帧大小或总长度超出原厂范围。")
     # Length-prefixed AVC samples must not contain alternate in-band codec
-    # parameters. These movies have one initial IDR and 29 predicted pictures.
-    cursor = PAYLOAD_START
+    # parameters. These movies have one initial IDR followed by predicted pictures.
     for i, size in enumerate(sizes):
         end = cursor + size
         picture = False
@@ -78,11 +91,11 @@ def validate(data: bytes) -> None:
             picture |= kind != 6
         if not picture:
             raise ValueError("开机视频第 %d 帧缺少画面。" % (i + 1))
-    if any(data[cursor:PAYLOAD_END]):
+    if any(data[cursor:limit]):
         raise ValueError("开机视频的末尾填充异常，请检查所选固件。")
 
 
-def _decode(ff, source, raw):
+def _decode(ff, source, raw, count):
     if source.suffix.lower() in {".heic", ".heif"}:
         # ImageIO on macOS reassembles tiled photos from iPhone cameras.
         png = raw.parent / "photo.png"
@@ -100,9 +113,9 @@ def _decode(ff, source, raw):
     )
     _run(ff + ["-protocol_whitelist", "file", "-threads", "2", "-max_pixels", "100000000",
                "-i", source, "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", filters,
-               "-frames:v", str(FRAMES), "-threads", "1", "-f", "rawvideo", raw],
+               "-frames:v", str(count), "-threads", "1", "-f", "rawvideo", raw],
          "无法读取画面，请选择可正常播放的 MP4、MOV 视频或 PNG、JPEG、HEIC 图片。")
-    if not raw.exists() or raw.stat().st_size != WIDTH * HEIGHT * 3 // 2 * FRAMES:
+    if not raw.exists() or raw.stat().st_size != WIDTH * HEIGHT * 3 // 2 * count:
         raise ValueError("未能读取完整画面，请检查素材是否损坏。")
 
 
@@ -161,9 +174,38 @@ def _encode(ff, raw, reference):
     raise ValueError("画面细节或运动过多，压缩后仍超出原厂空间，请换一段较平稳的素材。")
 
 
+def _short_encode(ff, raw, reference):
+    # 2.6.2 puts moov before mdat. Keep its original 22-entry timeline and
+    # codec settings, replacing only sample lengths and video bytes.
+    movie = raw.parent / "short.mp4"
+    for rate, buf in [(255,41),(210,36),(165,30),(125,24)]:
+        _run(ff + ["-f","rawvideo","-pix_fmt","yuv420p","-s","856x480","-framerate","15",
+                   "-i",raw,"-an","-c:v","libx264","-profile:v","main","-level:v","2.2",
+                   "-vf","setsar=1","-refs","1","-bf","0","-threads","1","-crf","23","-x264-params",
+                   "scenecut=0:colorprim=bt709:transfer=bt709:colormatrix=bt709:"
+                   f"vbv-maxrate={rate}:vbv-bufsize={buf}:vbv-init=1",movie],
+             "2.6.2 开机画面编码失败。")
+        encoded = movie.read_bytes()
+        end = 40 + struct.unpack_from(">I",encoded,40)[0]
+        meta = encoded[end:]
+        table = meta.find(b"stsz")
+        if (encoded[44:48] != b"mdat" or meta[4:8] != b"moov" or table < 4
+                or reference[543:595] not in meta or meta[table:table+16] != reference[726:742]):
+            raise ValueError("编码结果与 2.6.2 的视频参数不匹配。")
+        sizes = SHORT_TABLE.unpack_from(meta,table+16)
+        if sum(sizes)==end-48 and end-48<=SHORT_BYTES-SHORT_START and max(sizes)<=5214:
+            out = bytearray(reference)
+            SHORT_TABLE.pack_into(out,742,*sizes)
+            out[SHORT_START:] = encoded[48:end].ljust(SHORT_BYTES-SHORT_START,b"\0")
+            return bytes(out)
+    raise ValueError("画面超出 2.6.2 的开机空间，请选择变化较少的素材。")
+
+
 def convert(source: Path, reference: bytes) -> bytes:
     """Return a fixed-size, decode-verified replacement. Never modify the source."""
     validate(reference)
+    short = len(reference)==SHORT_BYTES
+    count = 22 if short else FRAMES
     source = Path(source).resolve()
     if not source.is_file():
         raise ValueError("找不到开机素材文件，请重新选择。")
@@ -172,20 +214,20 @@ def convert(source: Path, reference: bytes) -> bytes:
         with tempfile.TemporaryDirectory(prefix="tft-boot-") as tmp:
             folder = Path(tmp)
             original = source.read_bytes() if source.stat().st_size == MOVIE_BYTES else b""
-            if _is_template(original):
+            if not short and _is_template(original):
                 result = original  # Reimport an export without generation loss.
             else:
                 raw = folder / "frames.yuv"
-                _decode(ff, source, raw)
-                result = _encode(ff, raw, reference)
+                _decode(ff, source, raw, count)
+                result = (_short_encode if short else _encode)(ff, raw, reference)
             validate(result)
             movie = folder / "checked.mp4"
             movie.write_bytes(result)
             frames = _run(ff + ["-i", movie, "-map", "0:v:0", "-fps_mode", "passthrough",
                                 "-f", "framecrc", "-"],
                           "开机视频解码校验失败，未写入固件。")
-            if len([line for line in frames.splitlines() if line and not line.startswith(b"#")]) != FRAMES:
-                raise ValueError("开机视频帧数校验失败，需要完整的 30 帧。")
+            if len([line for line in frames.splitlines() if line and not line.startswith(b"#")]) != count:
+                raise ValueError("开机视频帧数校验失败，需要完整的 %d 帧。" % count)
             return result
     except OSError as exc:
         raise ValueError("无法读写开机素材，请检查文件权限及剩余磁盘空间。") from exc
